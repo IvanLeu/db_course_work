@@ -1,5 +1,5 @@
-#include "v1_catalog.hpp"
-#include "models/cake.hpp"
+#include "v1_catalog.h"
+#include "models/cake.h"
 #include <userver/components/component_context.hpp>
 #include <userver/formats/json/serialize.hpp>
 #include <userver/storages/postgres/component.hpp>

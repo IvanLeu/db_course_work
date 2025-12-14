@@ -1,5 +1,5 @@
-#include "append_catalog.hpp"
-#include "v1_catalog.hpp"
+#include "append_catalog.h"
+#include "v1_catalog.h"
 
 namespace cake::handlers 
 {

@@ -1,6 +1,6 @@
-#include "v1_auth.hpp"
-#include "models/user.hpp"
-#include "models/session.hpp"
+#include "v1_auth.h"
+#include "models/user.h"
+#include "models/session.h"
 
 #include <userver/components/component_context.hpp>
 #include <userver/formats/json/serialize.hpp>
