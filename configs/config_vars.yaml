@@ -1,0 +1,6 @@
+worker-threads: 4
+worker-fs-threads: 2
+logger-level: debug
+is-testing: false
+server-port: 8080
+dbconnection: 'postgresql://cake_user:cake_password@postgres:5432/cake_db'
