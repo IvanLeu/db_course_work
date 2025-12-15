@@ -13,6 +13,7 @@ target_link_libraries(cake_handlers
     userver::server
     userver::postgres
     userver::handlers
+    userver::core    
 )
 
 target_include_directories(cake_handlers

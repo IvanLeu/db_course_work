@@ -1,0 +1,4 @@
+.pgdata
+build
+.cores
+.clangd
