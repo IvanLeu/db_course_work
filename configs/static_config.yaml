@@ -75,3 +75,33 @@ components_manager:
             path: /v1/admin/cakes
             method: POST
             task_processor: main-task-processor
+
+        handler-orders-create:
+            path: /v1/orders
+            method: POST
+            task_processor: main-task-processor
+
+        handler-orders-list:
+            path: /v1/orders
+            method: GET
+            task_processor: main-task-processor
+
+        handler-orders-cancel:
+            path: /v1/orders/{id}/cancel
+            method: POST
+            task_processor: main-task-processor
+
+        handler-profile-get:
+            path: /v1/profile
+            method: GET
+            task_processor: main-task-processor
+
+        handler-warehouse-batch:
+            path: /v1/batch/ingredients
+            method: POST
+            task_processor: main-task-processor
+
+        handler-analytics-get:
+            path: /v1/admin/analytics
+            method: GET
+            task_processor: main-task-processor

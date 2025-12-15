@@ -3,7 +3,8 @@
 #include <userver/server/handlers/http_handler_base.hpp>
 #include <userver/storages/postgres/cluster.hpp>
 
-namespace cake::handlers::v1_auth {
+namespace cake::handlers::v1_auth 
+{
 
 class Register : public userver::server::handlers::HttpHandlerBase {
 public:

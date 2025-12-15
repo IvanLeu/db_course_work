@@ -1,0 +1,205 @@
+openapi: 3.0.3
+info:
+  title: Cake Shop API
+  description: API для курсовой работы "Информационная система кондитерской"
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+    description: Local Docker Server
+
+components:
+  securitySchemes:
+    UserIdHeader:
+      type: apiKey
+      in: header
+      name: X-User-Id
+    AdminRoleHeader:
+      type: apiKey
+      in: header
+      name: X-User-Role
+
+paths:
+  /v1/register:
+    post:
+      summary: Регистрация пользователя
+      tags: [Auth]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                full_name: { type: string }
+                email: { type: string, format: email }
+                password: { type: string }
+                phone: { type: string }
+      responses:
+        '200':
+          description: Успешная регистрация
+  
+  /v1/login:
+    post:
+      summary: Вход в систему
+      tags: [Auth]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: Токен сессии
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  expires_at: { type: string }
+
+  /v1/me:
+    get:
+      summary: Профиль текущего пользователя
+      tags: [Profile]
+      security:
+        - UserIdHeader: []
+      responses:
+        '200':
+          description: Данные пользователя
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer }
+                  full_name: { type: string }
+                  role: { type: string }
+
+  /v1/cakes:
+    get:
+      summary: Каталог тортов
+      tags: [Catalog]
+      responses:
+        '200':
+          description: Список товаров
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        name: { type: string }
+                        price: { type: number }
+
+  /v1/admin/cakes:
+    post:
+      summary: Добавить торт (Админ)
+      tags: [Catalog]
+      security:
+        - AdminRoleHeader: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                description: { type: string }
+                price: { type: number }
+                is_custom: { type: boolean }
+      responses:
+        '200':
+          description: Создано
+
+  /v1/orders:
+    get:
+      summary: История моих заказов
+      tags: [Orders]
+      security:
+        - UserIdHeader: []
+      responses:
+        '200':
+          description: Список заказов
+    post:
+      summary: Оформить заказ
+      tags: [Orders]
+      security:
+        - UserIdHeader: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                address: { type: string }
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      cake_id: { type: integer }
+                      quantity: { type: integer }
+      responses:
+        '200':
+          description: Заказ создан
+
+  /v1/orders/{id}/cancel:
+    post:
+      summary: Отменить заказ
+      tags: [Orders]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      security:
+        - UserIdHeader: []
+      responses:
+        '200':
+          description: Заказ отменен
+
+  /v1/batch/ingredients:
+    post:
+      summary: Массовая загрузка ингредиентов
+      tags: [Warehouse]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: object
+                properties:
+                  name: { type: string }
+                  unit: { type: string }
+                  cost: { type: number }
+                  quantity: { type: integer }
+      responses:
+        '200':
+          description: Результат импорта
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  processed_total: { type: integer }
+                  success_count: { type: integer }
+                  errors: { type: array }
+
+  /v1/admin/analytics:
+    get:
+      summary: Отчеты по продажам
+      tags: [Analytics]
+      security:
+        - AdminRoleHeader: []
+      responses:
+        '200':
+          description: JSON с двумя отчетами
