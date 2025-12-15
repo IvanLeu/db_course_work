@@ -1,5 +1,5 @@
-#include "append_analytics.hpp"
-#include "v1_analytics.hpp"
+#include "append_analytics.h"
+#include "v1_analytics.h"
 
 namespace cake::handlers 
 {
