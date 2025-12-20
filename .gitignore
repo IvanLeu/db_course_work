@@ -2,3 +2,5 @@
 build
 .cores
 .clangd
+__pycache__
+.pytest_cache
