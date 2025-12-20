@@ -18,9 +18,7 @@ std::string GetAnalytics::HandleRequestThrow(
     const auto& role = request.GetHeader("X-User-Role");
     if (role != "admin") {
         request.SetResponseStatus(userver::server::http::HttpStatus::kForbidden);
-        return userver::formats::json::ToString(
-            userver::formats::json::MakeObject("error", "Access denied. Admin role required.")
-        );
+        return R"({"error": "Access denied. Admin role required."})";
     }
 
     userver::formats::json::ValueBuilder response;
@@ -41,16 +39,16 @@ std::string GetAnalytics::HandleRequestThrow(
     );
 
     userver::formats::json::ValueBuilder revenue_array;
-    revenue_array.SetType(userver::formats::json::Type::kArray);
+    revenue_array = userver::formats::json::Type::kArray;
 
     for (const auto& row : res_revenue) {
         userver::formats::json::ValueBuilder item;
         item["month"] = row["month"].As<std::string>();
-        item["orders_count"] = row["orders_count"].As<long>();
+        item["orders_count"] = row["orders_count"].As<int64_t>();
         item["total_revenue"] = row["total_revenue"].As<double>();
         revenue_array.PushBack(item.ExtractValue());
     }
-    response["monthly_revenue"] = revenue_array.ExtractValue();
+    response["monthly_revenue"] = revenue_array;
 
     auto res_top_cakes = pg_cluster_->Execute(
         userver::storages::postgres::ClusterHostType::kSlave,
@@ -68,16 +66,16 @@ std::string GetAnalytics::HandleRequestThrow(
     );
 
     userver::formats::json::ValueBuilder cakes_array;
-    cakes_array.SetType(userver::formats::json::Type::kArray);
+    cakes_array = userver::formats::json::Type::kArray;
 
     for (const auto& row : res_top_cakes) {
         userver::formats::json::ValueBuilder item;
         item["name"] = row["name"].As<std::string>();
-        item["total_sold"] = row["total_sold"].As<long>();
+        item["total_sold"] = row["total_sold"].As<int64_t>();
         item["revenue_generated"] = row["revenue_generated"].As<double>();
         cakes_array.PushBack(item.ExtractValue());
     }
-    response["top_cakes"] = cakes_array.ExtractValue();
+    response["top_cakes"] = cakes_array;
 
     return userver::formats::json::ToString(response.ExtractValue());
 }

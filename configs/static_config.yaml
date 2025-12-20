@@ -56,6 +56,13 @@ components_manager:
         dns-client:
             fs-task-processor: fs-task-processor
 
+        handler-ping:
+            path: /ping
+            method: GET
+            task_processor: main-task-processor
+            throttling_enabled: false
+            url_trailing_slash: strict-match
+
         handler-auth-register:
             path: /v1/register
             method: POST

@@ -5,7 +5,6 @@
 #include <userver/components/component_context.hpp>
 #include <userver/formats/json/serialize.hpp>
 #include <userver/storages/postgres/component.hpp>
-#include <userver/utils/generators.hpp>
 
 namespace cake::handlers::v1_auth 
 {
@@ -19,8 +18,9 @@ std::string Register::HandleRequestThrow(
     const userver::server::http::HttpRequest& request,
     userver::server::request::RequestContext&) const {
 
-    auto request_body = userver::formats::json::FromString(request.RequestBody());
-    auto user_req = request_body.As<cake::models::UserRegisterRequest>();
+    auto body = userver::formats::json::FromString(request.RequestBody());
+    
+    auto req = cake::models::UserRegisterRequest::FromJson(body);
 
     const auto query = R"(
         INSERT INTO users (full_name, email, password_hash, phone, role)
@@ -28,30 +28,26 @@ std::string Register::HandleRequestThrow(
         RETURNING id
     )";
 
-    std::int32_t id = 0;
     try {
         auto result = pg_cluster_->Execute(
             userver::storages::postgres::ClusterHostType::kMaster,
             query,
-            user_req.full_name,
-            user_req.email,
-            user_req.password,
-            user_req.phone
+            req.full_name,
+            req.email,
+            req.password,
+            req.phone
         );
-        id = result[0][0].As<std::int32_t>();
-    } catch (const userver::storages::postgres::UniqueViolation& ex) {
+        
+        userver::formats::json::ValueBuilder response;
+        response["id"] = result[0][0].As<int64_t>();
+        response["status"] = "created";
+        return userver::formats::json::ToString(response.ExtractValue());
+
+    } catch (const userver::storages::postgres::UniqueViolation&) {
         request.SetResponseStatus(userver::server::http::HttpStatus::kConflict);
-        return userver::formats::json::ToString(
-            userver::formats::json::MakeObject("error", "Email or phone already exists")
-        );
+        return R"({"error": "Email or phone already exists"})";
     }
-
-    userver::formats::json::ValueBuilder response;
-    response["id"] = id;
-    response["status"] = "created";
-    return userver::formats::json::ToString(response.ExtractValue());
 }
-
 
 Login::Login(const userver::components::ComponentConfig& config,
              const userver::components::ComponentContext& context)
@@ -62,8 +58,8 @@ std::string Login::HandleRequestThrow(
     const userver::server::http::HttpRequest& request,
     userver::server::request::RequestContext&) const {
 
-    auto request_body = userver::formats::json::FromString(request.RequestBody());
-    auto login_req = request_body.As<cake::models::UserLoginRequest>();
+    auto body = userver::formats::json::FromString(request.RequestBody());
+    auto req = cake::models::UserLoginRequest::FromJson(body);
 
     auto user_res = pg_cluster_->Execute(
         userver::storages::postgres::ClusterHostType::kSlave,
@@ -73,39 +69,32 @@ std::string Login::HandleRequestThrow(
             WHERE email = $1 
               AND password_hash = crypt($2, password_hash)
         )",
-        login_req.email,
-        login_req.password
+        req.email,
+        req.password
     );
 
     if (user_res.IsEmpty()) {
         request.SetResponseStatus(userver::server::http::HttpStatus::kUnauthorized);
-        return userver::formats::json::ToString(
-            userver::formats::json::MakeObject("error", "Invalid email or password")
-        );
+        return R"({"error": "Invalid email or password"})";
     }
 
-    std::int32_t user_id = user_res[0]["id"].As<std::int32_t>();
-
-    std::string new_token = userver::utils::generators::GenerateUuid();
+    int64_t user_id = user_res[0]["id"].As<int64_t>();
 
     auto session_res = pg_cluster_->Execute(
         userver::storages::postgres::ClusterHostType::kMaster,
         R"(
             INSERT INTO sessions (user_id, refresh_token, expires_at)
-            VALUES ($1, $2, NOW() + interval '30 days')
-            RETURNING expires_at
+            VALUES ($1, gen_random_uuid()::text, NOW() + interval '30 days')
+            RETURNING refresh_token, expires_at::TEXT
         )",
-        user_id,
-        new_token
+        user_id
     );
 
-    cake::models::Session session_dto;
-    session_dto.token = new_token;
-    session_dto.expires_at = session_res[0]["expires_at"].As<std::string>();
+    cake::models::Session session;
+    session.token = session_res[0]["refresh_token"].As<std::string>();
+    session.expires_at = session_res[0]["expires_at"].As<std::string>();
 
-    return userver::formats::json::ToString(
-        userver::formats::json::ValueBuilder(session_dto).ExtractValue()
-    );
+    return userver::formats::json::ToString(session.ToJson());
 }
 
 } // namespace cake::handlers::v1_auth

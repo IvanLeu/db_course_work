@@ -1,5 +1,4 @@
 #include "v1_profile.h"
-#include "models/user.h"
 #include <userver/components/component_context.hpp>
 #include <userver/formats/json/serialize.hpp>
 #include <userver/storages/postgres/component.hpp>
@@ -22,7 +21,7 @@ std::string GetProfile::HandleRequestThrow(
         request.SetResponseStatus(userver::server::http::HttpStatus::kUnauthorized);
         return "{}";
     }
-    long user_id = std::stol(user_id_str);
+    int64_t user_id = std::stoll(user_id_str);
 
     auto result = pg_cluster_->Execute(
         userver::storages::postgres::ClusterHostType::kSlave,
@@ -36,22 +35,21 @@ std::string GetProfile::HandleRequestThrow(
     }
 
     const auto& row = result[0];
-    cake::models::User user;
-    user.id = row["id"].As<long>();
-    user.full_name = row["full_name"].As<std::string>();
-    user.email = row["email"].As<std::string>();
-    user.role = row["role"].As<std::string>();
+    
+    userver::formats::json::ValueBuilder response;
+    response["id"] = row["id"].As<int64_t>();
+    response["full_name"] = row["full_name"].As<std::string>();
+    response["email"] = row["email"].As<std::string>();
+    response["role"] = row["role"].As<std::string>();
     
     if (!row["phone"].IsNull()) {
-        user.phone = row["phone"].As<std::string>();
+        response["phone"] = row["phone"].As<std::string>();
     }
 
     auto time_point = row["created_at"].As<std::chrono::system_clock::time_point>();
-    user.created_at = userver::utils::datetime::Timestring(time_point);
+    response["created_at"] = userver::utils::datetime::Timestring(time_point);
 
-    return userver::formats::json::ToString(
-        userver::formats::json::ValueBuilder(user).ExtractValue()
-    );
+    return userver::formats::json::ToString(response.ExtractValue());
 }
 
 } // namespace cake::handlers::v1_profile

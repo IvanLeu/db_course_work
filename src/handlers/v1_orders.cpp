@@ -1,9 +1,9 @@
 #include "v1_orders.h"
-#include "models/order.h"
 #include <userver/components/component_context.hpp>
 #include <userver/formats/json/serialize.hpp>
 #include <userver/storages/postgres/component.hpp>
 #include <userver/utils/datetime.hpp>
+#include <userver/logging/log.hpp>
 
 namespace cake::handlers::v1_orders 
 {
@@ -22,41 +22,58 @@ std::string MakeOrder::HandleRequestThrow(
         request.SetResponseStatus(userver::server::http::HttpStatus::kUnauthorized);
         return "{}";
     }
-    long user_id = std::stol(user_id_str);
+    int64_t user_id = std::stoll(user_id_str);
 
     auto body = userver::formats::json::FromString(request.RequestBody());
-    auto order_req = body.As<cake::models::CreateOrderRequest>();
+    
+    if (!body.HasMember("items") || body["items"].IsEmpty()) {
+        request.SetResponseStatus(userver::server::http::HttpStatus::kBadRequest);
+        return R"({"error": "Items required"})";
+    }
+    std::string address = body["address"].As<std::string>("");
 
-    auto trx = pg_cluster_->Begin(userver::storages::postgres::Transaction::Rw);
+    LOG_INFO() << "Starting transaction for user_id=" << user_id;
+
+    userver::storages::postgres::Transaction trx = pg_cluster_->Begin(
+        userver::storages::postgres::ClusterHostType::kMaster,
+        userver::storages::postgres::TransactionOptions{}
+    );
 
     try {
         auto res_order = trx.Execute(
             "INSERT INTO orders (user_id, status) VALUES ($1, 'created') RETURNING id",
             user_id
         );
-        long order_id = res_order[0][0].As<long>();
+        int64_t order_id = res_order[0][0].As<int64_t>();
+        
+        LOG_INFO() << "Order created, id=" << order_id;
 
-        for (const auto& item : order_req.items) {
-            auto res_price = trx.Execute("SELECT price FROM cakes WHERE id = $1", item.cake_id);
+        for (const auto& item : body["items"]) {
+            int64_t cake_id = item["cake_id"].As<int64_t>();
+            int quantity = item["quantity"].As<int>();
+
+            auto res_price = trx.Execute("SELECT price FROM cakes WHERE id = $1", cake_id);
             if (res_price.IsEmpty()) {
-                throw std::runtime_error("Cake not found ID: " + std::to_string(item.cake_id));
+                throw std::runtime_error("Cake not found ID: " + std::to_string(cake_id));
             }
             double current_price = res_price[0][0].As<double>();
 
             trx.Execute(
                 "INSERT INTO order_items (order_id, cake_id, quantity, price) VALUES ($1, $2, $3, $4)",
-                order_id, item.cake_id, item.quantity, current_price
+                order_id, cake_id, quantity, current_price
             );
         }
 
-        if (!order_req.address.empty()) {
+        if (!address.empty()) {
             trx.Execute(
                 "INSERT INTO deliveries (order_id, address) VALUES ($1, $2)",
-                order_id, order_req.address
+                order_id, address
             );
         }
 
+        LOG_INFO() << "Committing transaction...";
         trx.Commit();
+        LOG_INFO() << "Transaction committed successfully";
 
         userver::formats::json::ValueBuilder response;
         response["order_id"] = order_id;
@@ -64,11 +81,13 @@ std::string MakeOrder::HandleRequestThrow(
         return userver::formats::json::ToString(response.ExtractValue());
 
     } catch (const std::exception& ex) {
-        trx.Rollback();
-        request.SetResponseStatus(userver::server::http::HttpStatus::kBadRequest);
-        return userver::formats::json::ToString(
-            userver::formats::json::MakeObject("error", ex.what())
-        );
+        
+        LOG_ERROR() << "Transaction failed: " << ex.what();
+        
+        request.SetResponseStatus(userver::server::http::HttpStatus::kInternalServerError);
+        userver::formats::json::ValueBuilder err;
+        err["error"] = ex.what();
+        return userver::formats::json::ToString(err.ExtractValue());
     }
 }
 
@@ -86,51 +105,46 @@ std::string GetOrders::HandleRequestThrow(
         request.SetResponseStatus(userver::server::http::HttpStatus::kUnauthorized);
         return "{}";
     }
-    long user_id = std::stol(user_id_str);
+    int64_t user_id = std::stoll(user_id_str);
 
-    const auto query = R"(
-        SELECT 
-            o.id, 
-            o.status, 
-            o.total_price, 
-            o.created_at,
-            d.address,
-            d.tracking_code
-        FROM orders o
-        LEFT JOIN deliveries d ON o.id = d.order_id
-        WHERE o.user_id = $1
-        ORDER BY o.created_at DESC
-    )";
+    auto result = pg_cluster_->Execute(
+        userver::storages::postgres::ClusterHostType::kSlave,
+        R"(
+            SELECT 
+                o.id, o.status, o.total_price::float8, o.created_at,
+                d.address, d.tracking_code
+            FROM orders o
+            LEFT JOIN deliveries d ON o.id = d.order_id
+            WHERE o.user_id = $1
+            ORDER BY o.created_at DESC
+        )",
+        user_id
+    );
 
-    auto result = pg_cluster_->Execute(userver::storages::postgres::ClusterHostType::kSlave, query, user_id);
-
-    std::vector<cake::models::Order> orders;
-    orders.reserve(result.Size());
+    userver::formats::json::ValueBuilder orders_array;
+    orders_array = userver::formats::json::Type::kArray;
 
     for (const auto& row : result) {
-        cake::models::Order order;
-        order.id = row["id"].As<long>();
-        order.status = row["status"].As<std::string>();
-        order.total_price = row["total_price"].As<double>();
+        userver::formats::json::ValueBuilder item;
+        item["id"] = row["id"].As<int64_t>();
+        item["status"] = row["status"].As<std::string>();
+        item["total_price"] = row["total_price"].As<double>();
         
         auto time_point = row["created_at"].As<std::chrono::system_clock::time_point>();
-        order.created_at = userver::utils::datetime::Timestring(time_point);
+        item["created_at"] = userver::utils::datetime::Timestring(time_point);
 
         if (!row["address"].IsNull()) {
-            cake::models::DeliveryInfo del;
-            del.address = row["address"].As<std::string>();
-            del.tracking_code = row["tracking_code"].As<std::string>();
-            order.delivery = del;
+            userver::formats::json::ValueBuilder del;
+            del["address"] = row["address"].As<std::string>();
+            del["tracking_code"] = row["tracking_code"].As<std::string>();
+            item["delivery"] = del;
         }
-
-        // Примечание: items (список тортов) в списке заказов мы пока оставляем пустым,
-        // чтобы не усложнять запрос. Обычно для деталей делают отдельный запрос GET /orders/{id}
         
-        orders.push_back(order);
+        orders_array.PushBack(item.ExtractValue());
     }
 
     userver::formats::json::ValueBuilder response;
-    response["items"] = orders;
+    response["items"] = orders_array;
     return userver::formats::json::ToString(response.ExtractValue());
 }
 
@@ -148,10 +162,8 @@ std::string CancelOrder::HandleRequestThrow(
         request.SetResponseStatus(userver::server::http::HttpStatus::kUnauthorized);
         return "{}";
     }
-    long user_id = std::stol(user_id_str);
-
-    const auto& order_id_str = request.GetPathArg("id");
-    long order_id = std::stol(order_id_str);
+    int64_t user_id = std::stoll(user_id_str);
+    int64_t order_id = std::stoll(request.GetPathArg("id"));
 
     auto result = pg_cluster_->Execute(
         userver::storages::postgres::ClusterHostType::kMaster,
@@ -166,14 +178,13 @@ std::string CancelOrder::HandleRequestThrow(
 
     if (result.IsEmpty()) {
         request.SetResponseStatus(userver::server::http::HttpStatus::kConflict);
-        return userver::formats::json::ToString(
-            userver::formats::json::MakeObject("error", "Order not found, already cancelled or delivered")
-        );
+        return R"({"error": "Order not found or cannot be cancelled"})";
     }
 
-    return userver::formats::json::ToString(
-        userver::formats::json::MakeObject("status", "cancelled", "order_id", order_id)
-    );
+    userver::formats::json::ValueBuilder response;
+    response["status"] = "cancelled";
+    response["order_id"] = order_id;
+    return userver::formats::json::ToString(response.ExtractValue());
 }
 
 } // namespace cake::handlers::v1_orders

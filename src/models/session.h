@@ -2,7 +2,7 @@
 
 #include <string>
 #include <userver/formats/json/value.hpp>
-#include <userver/formats/serialize/common.hpp>
+#include <userver/formats/json/value_builder.hpp>
 
 namespace cake::models 
 {
@@ -10,14 +10,13 @@ namespace cake::models
 struct Session {
     std::string token;     
     std::string expires_at;
-};
 
-inline userver::formats::json::Value Serialize(const Session& session,
-                                        userver::formats::serialize::To<userver::formats::json::Value>) {
-    userver::formats::json::ValueBuilder builder;
-    builder["token"] = session.token;
-    builder["expires_at"] = session.expires_at;
-    return builder.ExtractValue();
-}
+    userver::formats::json::Value ToJson() const {
+        userver::formats::json::ValueBuilder builder;
+        builder["token"] = token;
+        builder["expires_at"] = expires_at;
+        return builder.ExtractValue();
+    }
+};
 
 } // namespace cake::models

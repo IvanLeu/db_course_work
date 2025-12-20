@@ -11,18 +11,13 @@ services:
         ports:
           - "5432:5432"
         volumes:
-          - ./sql/tables.sql:/docker-entrypoint-initdb.d/01_schema.sql
-          - ./sql/indexes.sql:/docker-entrypoint-initdb.d/02_index.sql
-          - ./sql/triggers.sql:/docker-entrypoint-initdb.d/03_triggers.sql
-          - ./sql/data.sql:/docker-entrypoint-initdb.d/04_data.sql
+          - ./sql/schemas/tables.sql:/docker-entrypoint-initdb.d/01_schema.sql
+          - ./sql/schemas/indexes.sql:/docker-entrypoint-initdb.d/02_index.sql
+          - ./sql/schemas/triggers.sql:/docker-entrypoint-initdb.d/03_triggers.sql
+          - ./sql/schemas/data.sql:/docker-entrypoint-initdb.d/04_data.sql
           - postgres_data:/var/lib/postgresql/data
         networks:
           - cake-network
-        healthcheck:
-          test: ["CMD-SHELL", "pg_isready -U cake_user -d cake_db"]
-          interval: 5s
-          timeout: 5s
-          retries: 5
 
     cake-service:
         image: ghcr.io/userver-framework/ubuntu-22.04-userver-pg:latest
@@ -44,11 +39,10 @@ services:
             cd build && 
             cmake -DCMAKE_BUILD_TYPE=Release -DUSERVER_CONFIG=/app/configs/static_config.yaml .. && 
             make -j$$(nproc) && 
-            ./delivery_service --config /app/configs/static_config.yaml
+            ./src/cake_service --config /app/configs/static_config.yaml
           "
         depends_on:
-          postgres:
-            condition: service_healthy
+          - postgres
         networks:
           - cake-network
 

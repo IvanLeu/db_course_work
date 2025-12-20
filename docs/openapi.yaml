@@ -60,7 +60,7 @@ paths:
                   token: { type: string }
                   expires_at: { type: string }
 
-  /v1/me:
+  /v1/profile:
     get:
       summary: Профиль текущего пользователя
       tags: [Profile]

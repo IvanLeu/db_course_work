@@ -10,9 +10,7 @@ add_library(cake_handlers STATIC
 target_link_libraries(cake_handlers
     PUBLIC
     cake_models
-    userver::server
-    userver::postgres
-    userver::handlers
+    userver::postgresql
     userver::core    
 )
 

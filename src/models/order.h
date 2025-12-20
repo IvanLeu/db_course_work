@@ -1,97 +1,87 @@
 #pragma once
 
-#include <vector>
 #include <string>
+#include <vector>
 #include <optional>
 #include <userver/formats/json/value.hpp>
-#include <userver/formats/parse/common.hpp>
-#include <userver/formats/serialize/common.hpp>
+#include <userver/formats/json/value_builder.hpp>
+#include <userver/storages/postgres/result_set.hpp>
+#include <userver/utils/datetime.hpp>
 
 namespace cake::models 
 {
 
-struct OrderItem {
-    std::string cake_name;
-    int quantity;
-    double price;
-};
-
-struct DeliveryInfo {
-    std::string address;
-    std::optional<std::string> courier_name;
-    std::string tracking_code;
-    std::optional<std::string> delivered_at;
-};
-
 struct Order {
-    long id;
+    int64_t id;
     std::string status;
     double total_price;
     std::string created_at;
     
-    std::vector<OrderItem> items;
-    std::optional<DeliveryInfo> delivery;
+    std::optional<std::string> delivery_address;
+    std::optional<std::string> tracking_code;
+
+    static Order FromRow(const userver::storages::postgres::Row& row) {
+        Order order;
+        order.id = row["id"].As<int64_t>();
+        order.status = row["status"].As<std::string>();
+        order.total_price = row["total_price"].As<double>();
+        
+        auto time_point = row["created_at"].As<std::chrono::system_clock::time_point>();
+        order.created_at = userver::utils::datetime::Timestring(time_point);
+
+        if (!row["address"].IsNull()) {
+            order.delivery_address = row["address"].As<std::string>();
+        }
+        if (!row["tracking_code"].IsNull()) {
+            order.tracking_code = row["tracking_code"].As<std::string>();
+        }
+        
+        return order;
+    }
+
+    userver::formats::json::Value ToJson() const {
+        userver::formats::json::ValueBuilder builder;
+        builder["id"] = id;
+        builder["status"] = status;
+        builder["total_price"] = total_price;
+        builder["created_at"] = created_at;
+        
+        if (delivery_address.has_value()) {
+            userver::formats::json::ValueBuilder del;
+            del["address"] = *delivery_address;
+            if (tracking_code.has_value()) {
+                del["tracking_code"] = *tracking_code;
+            }
+            builder["delivery"] = del;
+        }
+        
+        return builder.ExtractValue();
+    }
 };
 
 struct CreateOrderItemRequest {
-    long cake_id;
+    int64_t cake_id;
     int quantity;
 };
 
 struct CreateOrderRequest {
-    std::vector<CreateOrderItemRequest> items;
     std::string address;
-};
+    std::vector<CreateOrderItemRequest> items;
 
-inline CreateOrderItemRequest Parse(const userver::formats::json::Value& json,
-                             userver::formats::parse::To<CreateOrderItemRequest>) {
-    return CreateOrderItemRequest{
-        json["cake_id"].As<long>(),
-        json["quantity"].As<int>()
-    };
-}
-
-inline CreateOrderRequest Parse(const userver::formats::json::Value& json,
-                         userver::formats::parse::To<CreateOrderRequest>) {
-    return CreateOrderRequest{
-        json["items"].As<std::vector<CreateOrderItemRequest>>(),
-        json["address"].As<std::string>()
-    };
-}
-
-inline userver::formats::json::Value Serialize(const OrderItem& item,
-                                        userver::formats::serialize::To<userver::formats::json::Value>) {
-    userver::formats::json::ValueBuilder builder;
-    builder["cake_name"] = item.cake_name;
-    builder["quantity"] = item.quantity;
-    builder["price"] = item.price;
-    return builder.ExtractValue();
-}
-
-inline userver::formats::json::Value Serialize(const DeliveryInfo& del,
-                                        userver::formats::serialize::To<userver::formats::json::Value>) {
-    userver::formats::json::ValueBuilder builder;
-    builder["address"] = del.address;
-    builder["tracking_code"] = del.tracking_code;
-    if (del.courier_name) builder["courier_name"] = *del.courier_name;
-    if (del.delivered_at) builder["delivered_at"] = *del.delivered_at;
-    return builder.ExtractValue();
-}
-
-inline userver::formats::json::Value Serialize(const Order& order,
-                                        userver::formats::serialize::To<userver::formats::json::Value>) {
-    userver::formats::json::ValueBuilder builder;
-    builder["id"] = order.id;
-    builder["status"] = order.status;
-    builder["total_price"] = order.total_price;
-    builder["created_at"] = order.created_at;
-    builder["items"] = order.items;
-    
-    if (order.delivery) {
-        builder["delivery"] = *order.delivery;
+    static CreateOrderRequest FromJson(const userver::formats::json::Value& json) {
+        CreateOrderRequest req;
+        req.address = json["address"].As<std::string>("");
+        
+        if (json.HasMember("items")) {
+            for (const auto& item : json["items"]) {
+                req.items.push_back(CreateOrderItemRequest{
+                    item["cake_id"].As<int64_t>(),
+                    item["quantity"].As<int>()
+                });
+            }
+        }
+        return req;
     }
-    
-    return builder.ExtractValue();
-}
+};
 
 } // namespace cake::models

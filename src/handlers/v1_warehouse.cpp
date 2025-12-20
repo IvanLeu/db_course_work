@@ -2,26 +2,10 @@
 #include <userver/components/component_context.hpp>
 #include <userver/formats/json/serialize.hpp>
 #include <userver/storages/postgres/component.hpp>
+#include <userver/logging/log.hpp>
 
 namespace cake::handlers::v1_warehouse 
 {
-
-struct IngredientImportItem {
-    std::string name;
-    std::string unit;
-    double cost;
-    int quantity;
-};
-
-IngredientImportItem Parse(const userver::formats::json::Value& json,
-                           userver::formats::parse::To<IngredientImportItem>) {
-    return IngredientImportItem{
-        json["name"].As<std::string>(),
-        json["unit"].As<std::string>(),
-        json["cost"].As<double>(),
-        json["quantity"].As<int>()
-    };
-}
 
 BatchImportIngredients::BatchImportIngredients(const userver::components::ComponentConfig& config,
                                                const userver::components::ComponentContext& context)
@@ -33,23 +17,25 @@ std::string BatchImportIngredients::HandleRequestThrow(
     userver::server::request::RequestContext&) const {
 
     auto body = userver::formats::json::FromString(request.RequestBody());
+    
     if (!body.IsArray()) {
         request.SetResponseStatus(userver::server::http::HttpStatus::kBadRequest);
-        return userver::formats::json::ToString(
-            userver::formats::json::MakeObject("error", "Input must be an array")
-        );
+        return R"({"error": "Input must be an array"})";
     }
-    
-    auto items = body.As<std::vector<IngredientImportItem>>();
 
     int success_count = 0;
     userver::formats::json::ValueBuilder errors_builder;
-    errors_builder.SetType(userver::formats::json::Type::kArray);
+    errors_builder = userver::formats::json::Type::kArray;
 
-    for (const auto& item : items) {
-        try 
-        {
-            if (item.cost <= 0 || item.quantity < 0) {
+    for (const auto& item : body) {
+        std::string name = item["name"].As<std::string>("unknown");
+
+        try {
+            std::string unit = item["unit"].As<std::string>();
+            double cost = item["cost"].As<double>();
+            int quantity = item["quantity"].As<int>();
+
+            if (cost <= 0 || quantity < 0) {
                 throw std::runtime_error("Invalid cost or quantity");
             }
 
@@ -60,32 +46,29 @@ std::string BatchImportIngredients::HandleRequestThrow(
                     VALUES ($1, $2, $3, $4)
                     ON CONFLICT (name) DO UPDATE
                     SET 
-                        cost_per_unit = EXCLUDED.cost_per_unit, -- Обновляем цену на новую
-                        stock_qty = ingredients.stock_qty + EXCLUDED.stock_qty, -- ПЛЮСУЕМ количество
+                        cost_per_unit = EXCLUDED.cost_per_unit,
+                        stock_qty = ingredients.stock_qty + EXCLUDED.stock_qty,
                         updated_at = now()
                 )",
-                item.name,
-                item.unit,
-                item.cost,
-                item.quantity
+                name, unit, cost, quantity
             );
 
             success_count++;
 
         } catch (const std::exception& ex) {
-            LOG_WARNING() << "Failed to import item '" << item.name << "': " << ex.what();
-            
+            LOG_WARNING() << "Failed to import item '" << name << "': " << ex.what();
+
             userver::formats::json::ValueBuilder err_obj;
-            err_obj["item_name"] = item.name;
+            err_obj["item_name"] = name;
             err_obj["error"] = ex.what();
             errors_builder.PushBack(err_obj.ExtractValue());
         }
     }
 
     userver::formats::json::ValueBuilder response;
-    response["processed_total"] = items.size();
+    response["processed_total"] = body.GetSize();
     response["success_count"] = success_count;
-    response["errors"] = errors_builder.ExtractValue();
+    response["errors"] = errors_builder;
 
     return userver::formats::json::ToString(response.ExtractValue());
 }

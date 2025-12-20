@@ -28,12 +28,12 @@ INSERT INTO cake_ingredients (cake_id, ingredient_id, amount, notes) VALUES
 (1, 8, 0.250, 'Охлажденное');
 
 
-INSERT INTO users (full_name, email, phone, role) VALUES
-('Администратор Системы', 'admin@cake-shop.ru', '+79990000000', 'admin'),
-('Туктумбек Исмаилмагомедов', 'delivery1@cake-shop.ru', '+79990000001', 'delivery'),
-('Петр Афанасьевич', 'delivery2@cake-shop.ru', '+79990000002', 'delivery');
+INSERT INTO users (full_name, email, password_hash, phone, role) VALUES
+('Администратор Системы', 'admin@cake-shop.ru', crypt('secret', gen_salt('bf')), '+79990000000', 'admin'),
+('Туктумбек Исмаилмагомедов', 'delivery1@cake-shop.ru', crypt('secret', gen_salt('bf')), '+79990000001', 'delivery'),
+('Петр Афанасьевич', 'delivery2@cake-shop.ru', crypt('secret', gen_salt('bf')), '+79990000002', 'delivery');
 
-INSERT INTO users (full_name, email, phone, role)
+INSERT INTO users (full_name, email, password_hash, phone, role)
 SELECT 
     'Клиент №' || i, 
     'client_' || i || '@example.com', 
@@ -71,11 +71,11 @@ SELECT
 FROM orders
 WHERE status IN ('in_progress', 'ready', 'delivered');
 
-INSERT INTO deliveries (order_id, address, courier_name, delivered_at)
+INSERT INTO deliveries (order_id, address, courier_id, delivered_at)
 SELECT 
     id,
     'Улица Строителей, д. ' || floor(random() * 100 + 1),
-    (ARRAY['Иван Курьер', 'Петр Скороход'])[floor(random() * 2 + 1)],
+    (SELECT id FROM users WHERE role = 'delivery' ORDER BY random() LIMIT 1),
     created_at + (INTERVAL '2 hours')
 FROM orders
 WHERE status = 'delivered';
