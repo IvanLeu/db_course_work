@@ -1,4 +1,5 @@
 import pytest
+import uuid
 
 @pytest.fixture
 def admin_headers():
@@ -6,12 +7,17 @@ def admin_headers():
 
 @pytest.fixture
 async def user_headers(api_client):
+    rnd = uuid.uuid4().hex[:8]
+    
     resp = await api_client.post('/v1/register', json={
         "full_name": "Feature User", 
-        "email": "feature123@test.com", 
+        "email": f"feature_{rnd}@test.com",
         "password": "123", 
-        "phone": "555000"
+        "phone": f"555{rnd}"
     })
+    
+    assert resp.status_code == 200, f"Register failed: {resp.text}"
+    
     user_id = resp.json()['id']
     return {"X-User-Id": str(user_id), "X-User-Role": "customer"}
 

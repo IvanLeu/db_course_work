@@ -52,7 +52,7 @@ std::string MakeOrder::HandleRequestThrow(
             int64_t cake_id = item["cake_id"].As<int64_t>();
             int quantity = item["quantity"].As<int>();
 
-            auto res_price = trx.Execute("SELECT price FROM cakes WHERE id = $1", cake_id);
+            auto res_price = trx.Execute("SELECT price::float8 FROM cakes WHERE id = $1", cake_id);
             if (res_price.IsEmpty()) {
                 throw std::runtime_error("Cake not found ID: " + std::to_string(cake_id));
             }
@@ -112,7 +112,7 @@ std::string GetOrders::HandleRequestThrow(
         R"(
             SELECT 
                 o.id, o.status, o.total_price::float8, o.created_at,
-                d.address, d.tracking_code
+                d.address, d.tracking_code::TEXT
             FROM orders o
             LEFT JOIN deliveries d ON o.id = d.order_id
             WHERE o.user_id = $1
