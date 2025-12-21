@@ -79,22 +79,32 @@ std::string Login::HandleRequestThrow(
     }
 
     int64_t user_id = user_res[0]["id"].As<int64_t>();
+    std::string user_role = user_res[0]["role"].As<std::string>();
+
+    std::string user_agent = request.GetHeader("User-Agent");
+    std::string ip_address = request.GetRemoteAddress().PrimaryAddressString();
 
     auto session_res = pg_cluster_->Execute(
         userver::storages::postgres::ClusterHostType::kMaster,
         R"(
-            INSERT INTO sessions (user_id, refresh_token, expires_at)
-            VALUES ($1, gen_random_uuid()::text, NOW() + interval '30 days')
+            INSERT INTO sessions (user_id, refresh_token, user_agent, ip_address, expires_at)
+            VALUES ($1, gen_random_uuid()::text, $2, $3::inet, NOW() + interval '30 days')
             RETURNING refresh_token, expires_at::TEXT
         )",
-        user_id
+        user_id,
+        user_agent,
+        ip_address
     );
 
     cake::models::Session session;
     session.token = session_res[0]["refresh_token"].As<std::string>();
     session.expires_at = session_res[0]["expires_at"].As<std::string>();
 
-    return userver::formats::json::ToString(session.ToJson());
+    userver::formats::json::ValueBuilder response = userver::formats::json::ValueBuilder(session.ToJson());
+    response["user_id"] = user_id;
+    response["role"] = user_role;
+
+    return userver::formats::json::ToString(response.ExtractValue());
 }
 
 } // namespace cake::handlers::v1_auth

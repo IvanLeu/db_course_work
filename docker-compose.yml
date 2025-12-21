@@ -3,13 +3,13 @@ version: "3.8"
 services:
     postgres:
         container_name: cake-postgres
-        image: postgres:16-alpine
+        image: postgres:16
         environment:
           POSTGRES_DB: cake_db
           POSTGRES_USER: cake_user
           POSTGRES_PASSWORD: cake_password
         ports:
-          - "5432:5432"
+          - "5435:5432"
         volumes:
           - ./sql/schemas/tables.sql:/docker-entrypoint-initdb.d/01_schema.sql
           - ./sql/schemas/indexes.sql:/docker-entrypoint-initdb.d/02_index.sql
