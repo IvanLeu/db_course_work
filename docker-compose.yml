@@ -15,6 +15,7 @@ services:
           - ./sql/schemas/indexes.sql:/docker-entrypoint-initdb.d/02_index.sql
           - ./sql/schemas/triggers.sql:/docker-entrypoint-initdb.d/03_triggers.sql
           - ./sql/schemas/data.sql:/docker-entrypoint-initdb.d/04_data.sql
+          - ./sql/schemas/views.sql:/docker-entrypoint-initdb.d/05_views.sql
           - postgres_data:/var/lib/postgresql/data
         networks:
           - cake-network
